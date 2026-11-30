@@ -663,6 +663,7 @@
     if (saved.activeId && projects.has(saved.activeId) && !projects.get(saved.activeId).missing) await activate(saved.activeId); else if (![...projects.values()].some(w => !w.missing)) await showGlobal('projects');
     pmEnabled = settings.values.pmEnabled === true || settings.values.pmEnabled === 'on';
     if (pmEnabled) { const b = button('Project Board', 'pm', 'projects'); nav.append(b); }
+    if (MT.whatsAppSettings) MT.settings.registerSection('WhatsApp', host => MT.whatsAppSettings.render(host), 'Read selected chats or get alerts for monitored messages.');
     MT.settings.registerSection('Editor', host => {
       const label = el('label', 'ws-row', 'Editor font size'); const input = el('input', 'ws-input'); input.type = 'number'; input.min = 10; input.max = 24; input.value = preferences.editorFontSize; input.setAttribute('aria-label', 'Editor font size');
       input.onchange = () => { preferences.editorFontSize = Math.max(10, Math.min(24, Number(input.value) || 14)); input.value = preferences.editorFontSize; for (const w of projects.values()) { for (const g of w.groups) g.editor.updateOptions({ fontSize: preferences.editorFontSize }); w.diff?.updateOptions({ fontSize: preferences.editorFontSize }); } persist(); };

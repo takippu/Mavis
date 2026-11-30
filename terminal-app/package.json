@@ -34,7 +34,8 @@
     "@xterm/xterm": "^5.5.0",
     "codemirror": "^5.65.21",
     "monaco-editor": "0.52.2",
-    "node-pty": "^1.0.0"
+    "node-pty": "^1.0.0",
+    "qrcode": "^1.5.4"
   },
   "devDependencies": {
     "electron": "^33.2.0",

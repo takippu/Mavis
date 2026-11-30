@@ -19,18 +19,56 @@
     return el('span', 'mt-field-tag', 'needs restart');
   }
 
+  function section(id, title, description) {
+    const block = el('section', 'ws-settings-section');
+    block.id = 'settings-' + id;
+    const heading = el('h2', '', title);
+    heading.id = block.id + '-title';
+    heading.tabIndex = -1;
+    block.setAttribute('aria-labelledby', heading.id);
+    const intro = el('div', 'ws-settings-intro');
+    intro.append(heading);
+    if (description) intro.append(el('p', 'ws-settings-help', description));
+    const content = el('div', 'ws-settings-panel');
+    block.append(intro, content);
+    return { block, heading, content, title };
+  }
+
   MT.settings = {
-    registerSection(label, render) {
-      if (typeof render === 'function') sections.push({ label, render });
+    registerSection(label, render, description) {
+      if (typeof render === 'function') sections.push({ label, render, description });
     },
 
     async render(host) {
-      host.innerHTML = '';
-      host.appendChild(el('div', 'mt-page-title', 'Settings'));
+      host.replaceChildren();
+      host.classList.add('ws-settings-page');
+      const header = el('header', 'ws-settings-header');
+      const top = el('div', 'ws-settings-titlebar');
+      top.append(el('h1', 'mt-page-title', 'Settings'));
+      const links = el('nav', 'ws-settings-nav');
+      links.setAttribute('aria-label', 'Settings sections');
+      header.append(top, links);
+      host.append(header);
+      const headerSize = new ResizeObserver(() => {
+        if (!header.isConnected) { headerSize.disconnect(); return; }
+        host.style.setProperty('--settings-header-height', header.offsetHeight + 12 + 'px');
+      });
+      headerSize.observe(header);
+      const body = el('div', 'ws-settings-content');
+      host.append(body);
+      function jumpTo(entry) {
+        const link = el('button', 'ws-button', entry.title);
+        link.type = 'button';
+        link.onclick = () => {
+          entry.block.scrollIntoView({ block: 'start' });
+          entry.heading.focus({ preventScroll: true });
+        };
+        links.append(link);
+      }
 
       let data;
       try { data = await window.mavis.getSettings(); } catch { data = null; }
-      if (!data || data.error) { host.appendChild(el('p', '', 'Could not load settings.')); const retry = el('button', 'mt-btn', 'Retry'); retry.onclick = () => MT.settings.render(host); host.appendChild(retry); return; }
+      if (!data || data.error) { body.appendChild(el('p', '', 'Could not load settings.')); const retry = el('button', 'mt-btn', 'Retry'); retry.onclick = () => MT.settings.render(host); body.appendChild(retry); return; }
       const schema = data.schema || {};
       const baseline = data.values || {}; const values = { ...baseline, ...drafts };
 
@@ -43,13 +81,16 @@
       try { harnessInstalled = await window.mavis.harnessAvailable(); } catch { harnessInstalled = []; }
       if (!Array.isArray(harnessInstalled)) harnessInstalled = [];
 
-      const card = el('div', 'mt-card');
-      card.style.padding = '20px';
-      card.style.marginTop = '16px';
-
-      const form = el('div', 'mt-settings-form');
-      const inputs = {}; const groups = new Map();
-      const groupFor = key => ['appTheme','terminalFontSize'].includes(key) ? 'Appearance & Editor' : /^(harness|permissionMode|autorun)/.test(key) ? 'Agents & Terminal' : /^(notify|dailyOps)/.test(key) ? 'Notifications & Daily Ops' : 'Projects & Integrations';
+      const inputs = {};
+      const groups = new Map([
+        ['appearance', section('appearance', 'Appearance', 'Set the workspace theme and terminal text size.')],
+        ['agents', section('agents', 'Agents & terminal', 'Choose a coding agent and how terminal sessions start.')],
+        ['notifications', section('notifications', 'Notifications & daily ops', 'Manage completion sounds and your daily planning schedule.')],
+        ['projects', section('projects', 'Projects & integrations', 'Set the working folders and project integrations Mavis uses.')],
+      ]);
+      const groupFor = key => ['appTheme', 'terminalFontSize'].includes(key) ? 'appearance' :
+        /^(harness|permissionMode|autorun|claudeCommand|codexCommand)/.test(key) ? 'agents' :
+          /^(notify|dailyOps)/.test(key) ? 'notifications' : 'projects';
       for (const key in schema) {
         const s = schema[key];
         // Single-harness machine (the common case today): skip the row entirely rather than show a
@@ -110,18 +151,27 @@
         field.appendChild(input);
         inputs[key] = input;
         input.addEventListener('input', () => { drafts[key] = input.value; refresh(); }); input.addEventListener('change', () => { drafts[key] = input.value; refresh(); }); if (s.type === 'weekdays') input.addEventListener('click', () => { drafts[key] = input.value; refresh(); });
-        const name = groupFor(key); if (!groups.has(name)) { const section = el('section', 'ws-settings-section'); section.appendChild(el('h3', '', name)); groups.set(name, section); form.appendChild(section); } groups.get(name).appendChild(field);
+        groups.get(groupFor(key)).content.append(field);
       }
-      for (const name of ['Appearance & Editor','Agents & Terminal','Notifications & Daily Ops','Projects & Integrations']) if (groups.has(name)) form.appendChild(groups.get(name));
-      card.appendChild(form);
 
-      const actions = el('div');
-      actions.style.cssText = 'display:flex;gap:12px;align-items:center;margin-top:16px';
-      const save = el('button', 'mt-pill', 'Save Settings'); save.type = 'button';
-      const status = el('span');
-      status.style.cssText = 'color:var(--color-graphite);font-size:13px';
+      const integrations = sections.map(({ label, render, description }) => ({
+        ...section(label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/-$/, ''), label, description),
+        render,
+      }));
+      const whatsapp = integrations.find(entry => entry.title === 'WhatsApp');
+      const ordered = [whatsapp, ...groups.values(), ...integrations.filter(entry => entry !== whatsapp)]
+        .filter(entry => entry && (entry.render || entry.content.childElementCount));
+      for (const entry of ordered) {
+        body.append(entry.block);
+        jumpTo(entry);
+        try { entry.render?.(entry.content); } catch { entry.content.textContent = 'This setting could not be loaded.'; }
+      }
+
+      const actions = el('div', 'ws-settings-save');
+      const save = el('button', 'ws-button ws-settings-primary', 'Save settings'); save.type = 'button';
+      const status = el('span', 'ws-settings-save-status');
       status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
-      function refresh() { const dirty = Object.keys(inputs).some(key => String(inputs[key].value) !== String(baseline[key] ?? '')); save.disabled = saving || !dirty; status.textContent = saving ? 'Saving…' : dirty ? 'Unsaved settings · previews are temporary until saved' : ''; }
+      function refresh() { const dirty = Object.keys(inputs).some(key => String(inputs[key].value) !== String(baseline[key] ?? '')); save.disabled = saving || !dirty; status.textContent = saving ? 'Saving…' : dirty ? 'Unsaved changes' : ''; }
       refresh();
       save.addEventListener('click', async () => {
         if (saving) return; saving = true; refresh();
@@ -144,22 +194,7 @@
       });
       actions.appendChild(save);
       actions.appendChild(status);
-      card.appendChild(actions);
-      host.appendChild(card);
-
-      // registered sections (e.g. integrations: PM token, Map controls)
-      for (const sec of sections) {
-        const wrap = el('div');
-        wrap.style.marginTop = '18px';
-        const lbl = el('div', 'mt-label', sec.label);
-        lbl.style.margin = '0 0 10px';
-        wrap.appendChild(lbl);
-        const c = el('div', 'mt-card');
-        c.style.padding = '20px';
-        try { sec.render(c); } catch { /* a section error must not break Settings */ }
-        wrap.appendChild(c);
-        host.appendChild(wrap);
-      }
+      top.append(actions);
     },
   };
 })();

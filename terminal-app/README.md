@@ -61,6 +61,10 @@ app's userData dir (the file wins, so anything you change in Settings sticks).
 | `MAVIS_PROJECTS_ROOT` | brain root's parent | Where "New project -> create folder" puts new folders |
 | `MAVIS_APP_THEME` | `light` | `light` / `dark` |
 
+## WhatsApp
+
+On macOS, the WhatsApp connector adds on-demand reading, monitoring and owner-approved replies for selected chats. Install and register the [WhatsApp connector](../packages/mavis-whatsapp-mcp/README.md), then pair it from **Settings → WhatsApp**.
+
 ## Test
 
 ```sh

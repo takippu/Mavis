@@ -63,6 +63,8 @@ function send(channel, payload) {
 // more marker, because requiring the data dirs alone would reject a fresh clone (identity/,
 // projects/, daily-memories/ are gitignored and only appear after the setup wizard runs), and
 // accepting a lone CLAUDE.md would let ANY Claude Code project pass as a brain.
+let whatsappSettings;
+
 function isBrainRoot(dir) {
   return require('./brain-location').isBrainRoot(dir, cfg.CODE_ROOT);
 }
@@ -263,6 +265,9 @@ app.whenReady().then(() => {
       cfg = config.load(userDataDir); // settings.json now carries brainRoot, so this re-merge picks it up
     }
   }
+  whatsappSettings = require('./whatsapp-settings').installWhatsAppSettings({
+    ipcMain, getWindow: () => win, codeRoot: cfg.CODE_ROOT,
+  });
   process.env.MAVIS_PERMISSION_MODE = cfg.PERMISSION_MODE; // permission mode for claude spawns (pty-session)
   sessions = new SessionManager({
     onData: (id, data) => send('pty-data', { id, data }),
@@ -878,7 +883,7 @@ app.on('before-quit', e => {
     });
   }
 });
-app.on('will-quit', () => { workspaces?.closeAll(); if (brainWatch) brainWatch.close(); if (sessionReader) sessionReader.stop(); vizServer.stopVizServer(); dailyopsAgent.cancelAll(); brainChat.cancelAll(); toastWindow.destroy(); });
+app.on('will-quit', () => { void whatsappSettings?.stop(); workspaces?.closeAll(); if (brainWatch) brainWatch.close(); if (sessionReader) sessionReader.stop(); vizServer.stopVizServer(); dailyopsAgent.cancelAll(); brainChat.cancelAll(); toastWindow.destroy(); });
 app.on('window-all-closed', () => {
   if (sessions) sessions.closeAll();
   if (process.platform !== 'darwin') app.quit();

@@ -4,6 +4,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('mavis', {
   platform: process.platform,
+  whatsappSettings: payload => ipcRenderer.invoke('whatsapp-settings', payload),
   workspace: (action, payload) => ipcRenderer.invoke('workspace:' + action, payload),
   onHunterChanged: cb => { const listener = (_e, snapshot) => cb(snapshot); ipcRenderer.on('workspace:hunter-changed', listener); return () => ipcRenderer.removeListener('workspace:hunter-changed', listener); },
   onWorkspaceChanged: cb => ipcRenderer.on('workspace:changed', (_e, p) => cb(p)),
